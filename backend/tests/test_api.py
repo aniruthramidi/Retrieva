@@ -213,3 +213,18 @@ def test_sanitize_file_name_strips_bidi_overrides():
     # U+202E can visually disguise a name's real extension in file listings.
     assert sanitize_file_name("report\u202etxt.pdf") == "reporttxt.pdf"
     assert sanitize_file_name("\\server\\share\\a.md") == "a.md"
+
+
+def test_ready_checks_the_vector_store(client, services, monkeypatch):
+    assert client.get("/api/ready").json() == {"status": "ready"}
+
+    from app.errors import VectorStoreError
+
+    def broken_ping():
+        raise VectorStoreError("Vector database failed to reach the collection.")
+
+    monkeypatch.setattr(services.store, "ping", broken_ping)
+    response = client.get("/api/ready")
+    assert response.status_code == 503
+    # Liveness stays up even when a dependency is down.
+    assert client.get("/api/health").json() == {"status": "ok"}

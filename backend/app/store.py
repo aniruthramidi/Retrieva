@@ -79,12 +79,21 @@ class VectorStore:
     def close(self) -> None:
         self.client.close()
 
+    def ping(self) -> bool:
+        """True when the collection is reachable; raises VectorStoreError."""
+        with _qdrant_errors("reach the collection"):
+            exists = self.client.collection_exists(self.collection)
+        if not exists:
+            raise VectorStoreError(f"Collection '{self.collection}' is missing.")
+        return True
+
     def _ensure_collection(self) -> None:
         with _qdrant_errors("open the collection"):
             if self.client.collection_exists(self.collection):
                 params = self.client.get_collection(self.collection).config.params
                 dense = params.vectors
-                if not isinstance(dense, dict) or dense[DENSE].size != self.dimensions:
+                dense_params = dense.get(DENSE) if isinstance(dense, dict) else None
+                if dense_params is None or dense_params.size != self.dimensions:
                     raise VectorStoreError(
                         f"Collection '{self.collection}' uses a different embedding "
                         "size. Delete it or the data folder and re-upload documents."
@@ -184,7 +193,11 @@ class VectorStore:
                 )
                 for point in points:
                     payload = point.payload or {}
-                    document_id = payload["document_id"]
+                    document_id = payload.get("document_id")
+                    if not document_id:
+                        raise VectorStoreError(
+                            "Stored chunk is missing required fields."
+                        )
                     counts[document_id] = counts.get(document_id, 0) + 1
                     names[document_id] = payload.get("file_name", "")
                 if offset is None:

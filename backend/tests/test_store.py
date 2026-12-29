@@ -90,3 +90,28 @@ def test_reopening_with_other_dimensions_fails_clearly(tmp_path):
     first.close()
     with pytest.raises(VectorStoreError, match="different embedding size"):
         VectorStore(dimensions=DIM + 1, path=str(tmp_path))
+
+
+def test_ping_reports_a_reachable_collection(store):
+    assert store.ping() is True
+
+
+def test_list_documents_rejects_malformed_payloads(store):
+    from qdrant_client import models
+
+    store.client.upsert(
+        store.collection,
+        points=[
+            models.PointStruct(
+                id=1,
+                vector={
+                    "dense": [1, 0, 0, 0],
+                    "sparse": models.SparseVector(indices=[1], values=[1.0]),
+                },
+                payload={"file_name": "orphan.txt"},  # no document_id
+            )
+        ],
+        wait=True,
+    )
+    with pytest.raises(VectorStoreError, match="missing required fields"):
+        store.list_documents()

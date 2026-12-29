@@ -97,7 +97,20 @@ def _answer_out(question: str, mode: str, answer: Answer) -> AnswerResponse:
 
 @router.get("/health")
 def health() -> dict:
+    """Liveness: the process is up. Does not touch dependencies."""
     return {"status": "ok"}
+
+
+@router.get("/ready")
+def ready(request: Request) -> dict:
+    """Readiness: the vector store answers, so search/upload can work."""
+    try:
+        request.app.state.services.store.ping()
+    except VectorStoreError as error:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, str(error)
+        ) from error
+    return {"status": "ready"}
 
 
 @router.get("/documents", response_model=list[DocumentOut])
