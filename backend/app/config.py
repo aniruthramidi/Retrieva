@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     # (0/negative rejected every upload; huge values risk filling memory,
     # since uploads are buffered before indexing).
     max_upload_mb: int = Field(default=10, ge=1, le=100)
+    # Comma-separated browser origins allowed to call the API, e.g.
+    # "https://retrieva.vercel.app". Empty = same-origin only (default,
+    # used when the backend also serves the built frontend).
+    cors_origins: str = ""
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -29,7 +37,8 @@ class Settings(BaseSettings):
     def _normalize_provider(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
 
-    @field_validator("llm_api_key", "llm_model", "qdrant_path", "qdrant_url")
+    @field_validator("llm_api_key", "llm_model", "qdrant_path", "qdrant_url",
+                     "cors_origins")
     @classmethod
     def _strip(cls, value: str) -> str:
         return value.strip()

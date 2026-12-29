@@ -49,3 +49,9 @@ def test_max_upload_mb_is_bounded(value):
 def test_invalid_values_fail_fast_with_a_clear_error(kwargs):
     with pytest.raises(ValidationError):
         make(**kwargs)
+
+
+def test_cors_origins_parsed():
+    assert make(cors_origins="").cors_origin_list == []
+    s = make(cors_origins=" https://a.vercel.app/, https://b.example.com ")
+    assert s.cors_origin_list == ["https://a.vercel.app", "https://b.example.com"]

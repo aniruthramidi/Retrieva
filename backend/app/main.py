@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.answer import Generator, llm_generator
@@ -60,6 +61,14 @@ def create_app(services: Services | None = None) -> FastAPI:
             app.state.services.store.close()
 
     app = FastAPI(title="Retrieva", lifespan=lifespan)
+    origins = get_settings().cors_origin_list
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["Content-Type"],
+        )
     app.include_router(router)
     register_error_handlers(app)
 

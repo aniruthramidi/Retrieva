@@ -20,6 +20,10 @@ export class ApiError extends Error {
 // client timeout has to be generous; it exists to avoid hanging forever.
 const TIMEOUT_MS = 120_000;
 
+// Empty in dev (Vite proxies /api) and when the backend serves the UI.
+// On Vercel set VITE_API_URL=https://<backend>.onrender.com (no trailing /).
+const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+
 function detailMessage(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string" && detail) return detail;
@@ -41,7 +45,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, { ...init, signal: controller.signal });
+    response = await fetch(`${API_BASE}/api${path}`, { ...init, signal: controller.signal });
   } catch (error) {
     if (callerSignal?.aborted) throw error;
     if (controller.signal.aborted) {
