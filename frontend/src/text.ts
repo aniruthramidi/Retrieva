@@ -6,7 +6,8 @@ const STOP_WORDS = new Set([
 
 /** Words from the question worth highlighting in a passage. */
 export function keywords(query: string): string[] {
-  const words = query.toLowerCase().match(/[a-z0-9][a-z0-9_-]{2,}/g) ?? [];
+  const words =
+    query.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]{2,}/gu) ?? [];
   return [...new Set(words.filter((word) => !STOP_WORDS.has(word)))];
 }
 

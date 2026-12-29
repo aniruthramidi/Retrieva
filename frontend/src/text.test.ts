@@ -44,3 +44,10 @@ describe("text helpers", () => {
     );
   });
 });
+
+describe("keywords in other scripts", () => {
+  it("keeps Hindi and Tamil words for highlighting", () => {
+    expect(keywords("छुट्टी नीति क्या है")).toContain("छुट्टी");
+    expect(keywords("விடுப்பு கொள்கை")).toEqual(["விடுப்பு", "கொள்கை"]);
+  });
+});

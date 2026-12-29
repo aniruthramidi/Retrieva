@@ -158,3 +158,24 @@ def test_retriever_rejects_invalid_mode_and_limit(corpus, kwargs):
     retriever, _ = corpus
     with pytest.raises(ValueError):
         retriever.search("remote", **kwargs)
+
+
+def test_sparse_tokenizer_handles_indic_scripts_and_accents():
+    assert sparse.tokenize("छुट्टी नीति") == ["छुट्टी", "नीति"]
+    assert sparse.tokenize("விடுப்பு கொள்கை") == ["விடுப்பு", "கொள்கை"]
+    assert sparse.tokenize("సెలవు విధానం") == ["సెలవు", "విధానం"]
+    # Composed and decomposed accents, and case, must hash the same.
+    assert sparse.encode("Café") == sparse.encode("cafe\u0301")
+    assert sparse.tokenize("policy_2024 remote-work _x_") == [
+        "policy_2024",
+        "remote-work",
+        "x",
+    ]
+
+
+def test_keyword_search_finds_non_english_document(tmp_path, store, embedder):
+    path = tmp_path / "leave.txt"
+    path.write_text("कर्मचारियों को 25 दिन की छुट्टी मिलती है।", encoding="utf-8")
+    index_file(path, store=store, embedder=embedder)
+    results = Retriever(store, embedder).search("छुट्टी", mode="sparse")
+    assert results and "छुट्टी" in results[0].hit.text

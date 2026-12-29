@@ -7,18 +7,39 @@ normalization, so this is BM25-style rather than full BM25.
 """
 
 import hashlib
-import re
+import unicodedata
 from collections import Counter
 
 FEATURE_SPACE = 2**20
 K1 = 1.2
-TOKEN_PATTERN = re.compile(r"[a-z0-9_][a-z0-9_-]*")
 
 SparseVector = tuple[list[int], list[float]]
 
 
 def tokenize(text: str) -> list[str]:
-    return TOKEN_PATTERN.findall(text.lower())
+    """Split into lowercase word tokens in any script.
+
+    Letters, numbers and combining marks (vowel signs in Devanagari, Tamil,
+    Telugu, ...) stay together; ``_`` and ``-`` join identifier-like tokens
+    such as ``policy_2024``. NFKC + casefold makes composed/decomposed and
+    differently-cased spellings of the same word hash identically.
+    """
+    tokens: list[str] = []
+    current: list[str] = []
+
+    def flush() -> None:
+        token = "".join(current).strip("_-")
+        if token and any(unicodedata.category(c)[0] in "LN" for c in token):
+            tokens.append(token)
+        current.clear()
+
+    for char in unicodedata.normalize("NFKC", text).casefold():
+        if unicodedata.category(char)[0] in "LNM" or char in "_-\u200c\u200d":
+            current.append(char)
+        else:
+            flush()
+    flush()
+    return tokens
 
 
 def _token_index(token: str) -> int:
