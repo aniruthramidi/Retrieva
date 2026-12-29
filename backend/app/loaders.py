@@ -6,6 +6,8 @@ from zipfile import BadZipFile
 
 from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
@@ -125,16 +127,40 @@ def _read_docx(path: Path) -> list[Section]:
             sections.append(Section(index=len(sections), text=text, heading=heading))
         paragraphs.clear()
 
-    for paragraph in document.paragraphs:
+    def add_paragraph(paragraph: Paragraph) -> None:
+        nonlocal heading
         text = normalize_text(paragraph.text)
         if not text:
-            continue
+            return
         style = paragraph.style.name if paragraph.style is not None else ""
         if style.lower().startswith("heading"):
             flush()
             heading = text
         else:
             paragraphs.append(text)
+
+    def add_table(table: Table) -> None:
+        # One line per row, cells separated so values stay distinguishable.
+        # Merged cells repeat in python-docx; keep each underlying cell once.
+        for row in table.rows:
+            seen: set[int] = set()
+            cells = []
+            for cell in row.cells:
+                if id(cell._tc) in seen:
+                    continue
+                seen.add(id(cell._tc))
+                cells.append(normalize_text(cell.text))
+            line = " | ".join(cell for cell in cells if cell)
+            if line:
+                paragraphs.append(line)
+
+    # Walk the body so tables land in their section, in document order,
+    # instead of being dropped (document.paragraphs excludes table text).
+    for child in document.element.body.iterchildren():
+        if child.tag.endswith("}p"):
+            add_paragraph(Paragraph(child, document))
+        elif child.tag.endswith("}tbl"):
+            add_table(Table(child, document))
     flush()
 
     # A document that is only a heading still has something to index.

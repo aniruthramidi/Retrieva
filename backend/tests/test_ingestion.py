@@ -131,3 +131,34 @@ def test_corrupt_docx_is_rejected(tmp_path):
     path.write_bytes(b"not a zip")
     with pytest.raises(CorruptedDocumentError):
         load_document(path)
+
+
+def test_docx_tables_are_extracted_in_document_order(tmp_path):
+    path = tmp_path / "rates.docx"
+    document = Document()
+    document.add_heading("Support", level=1)
+    document.add_paragraph("Response targets by priority:")
+    table = document.add_table(rows=2, cols=2)
+    table.rows[0].cells[0].text = "Priority"
+    table.rows[0].cells[1].text = "Target"
+    table.rows[1].cells[0].text = "P1 critical"
+    table.rows[1].cells[1].text = "15 minutes"
+    document.add_paragraph("Escalate to the duty manager after that.")
+    document.save(path)
+
+    loaded = load_document(path)
+    assert [s.heading for s in loaded.sections] == ["Support"]
+    text = loaded.sections[0].text
+    assert "P1 critical | 15 minutes" in text
+    assert text.index("Response targets") < text.index("P1 critical")
+    assert text.index("P1 critical") < text.index("Escalate")
+
+
+def test_docx_with_only_a_table_still_loads(tmp_path):
+    path = tmp_path / "only-table.docx"
+    document = Document()
+    table = document.add_table(rows=1, cols=2)
+    table.rows[0].cells[0].text = "Leave"
+    table.rows[0].cells[1].text = "25 days"
+    document.save(path)
+    assert "Leave | 25 days" in load_document(path).sections[0].text
