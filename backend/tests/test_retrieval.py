@@ -148,3 +148,13 @@ def test_reindexing_the_same_file_does_not_duplicate_chunks(tmp_path, store, emb
     second = index_file(path, store=store, embedder=embedder)
     assert first == second
     assert [d.chunk_count for d in store.list_documents()] == [first.chunk_count]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"mode": "fuzzy"}, {"limit": 0}, {"limit": 101}, {"limit": True}],
+)
+def test_retriever_rejects_invalid_mode_and_limit(corpus, kwargs):
+    retriever, _ = corpus
+    with pytest.raises(ValueError):
+        retriever.search("remote", **kwargs)

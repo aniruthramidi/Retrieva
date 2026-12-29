@@ -2,22 +2,34 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 DocumentId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
-class SearchRequest(BaseModel):
+class _Request(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("query", "question", check_fields=False)
+    @classmethod
+    def _strip_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
+
+
+class SearchRequest(_Request):
     query: str = Field(min_length=1, max_length=2000)
     mode: Literal["hybrid", "dense", "sparse"] = "hybrid"
-    limit: int = Field(default=5, ge=1, le=20)
+    limit: int = Field(default=5, ge=1, le=20, strict=True)
     document_id: DocumentId | None = None
 
 
-class AnswerRequest(BaseModel):
+class AnswerRequest(_Request):
     question: str = Field(min_length=1, max_length=2000)
     mode: Literal["hybrid", "dense", "sparse"] = "hybrid"
-    limit: int = Field(default=5, ge=1, le=20)
+    limit: int = Field(default=5, ge=1, le=20, strict=True)
     document_id: DocumentId | None = None
 
 

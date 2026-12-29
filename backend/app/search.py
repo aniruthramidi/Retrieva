@@ -39,6 +39,10 @@ class Retriever:
         query = query.strip()
         if not query:
             raise ValueError("query cannot be empty.")
+        if mode not in ("hybrid", "dense", "sparse"):
+            raise ValueError(f"unknown search mode: {mode!r}")
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100.")
 
         candidates = max(CANDIDATES, limit)
         dense_hits: list[Hit] = []

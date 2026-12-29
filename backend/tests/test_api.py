@@ -164,3 +164,24 @@ def test_answer_uses_the_requested_retrieval_mode(client, services, mode):
 def test_answer_rejects_unknown_mode(client):
     response = client.post("/api/answer", json={"question": "x", "mode": "magic"})
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "path,body",
+    [
+        ("/api/search", {"query": "   \n\t "}),
+        ("/api/answer", {"question": "   "}),
+        ("/api/search", {"query": "x", "limit": 21}),
+        ("/api/search", {"query": "x", "unexpected": True}),
+        ("/api/answer", {"question": "x", "limit": True}),
+    ],
+)
+def test_blank_and_malformed_requests_are_422_not_500(client, path, body):
+    assert client.post(path, json=body).status_code == 422
+
+
+def test_surrounding_whitespace_is_stripped_from_query(client):
+    upload(client, "a.txt", b"remote work two days each week")
+    body = client.post("/api/search", json={"query": "  remote days  "}).json()
+    assert body["query"] == "remote days"
+    assert body["results"]
