@@ -1,6 +1,8 @@
 """HTTP routes."""
 
+import re
 import tempfile
+import unicodedata
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile, status
@@ -27,6 +29,32 @@ from app.schemas import (
     SearchResponse,
     SourceOut,
 )
+
+MAX_FILE_NAME_LENGTH = 120
+
+
+def sanitize_file_name(raw_name: str) -> str:
+    """Reduce an uploaded name to a safe base name.
+
+    Handles POSIX and Windows separators on any platform, strips control
+    and bidi-override characters (which can disguise the real extension),
+    and caps the length so writing the temp file cannot fail with
+    ENAMETOOLONG. The extension is preserved for the type check.
+    """
+    name = raw_name.replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(
+        char
+        for char in unicodedata.normalize("NFC", name)
+        if unicodedata.category(char) not in ("Cc", "Cf")
+    ).strip(" .")
+    stem, dot, extension = name.rpartition(".")
+    if not dot:  # no extension; the type check below will reject it
+        return name[:MAX_FILE_NAME_LENGTH]
+    extension = extension.lower()
+    stem = re.sub(r"\s+", " ", stem).strip(" .") or "document"
+    stem = stem[: MAX_FILE_NAME_LENGTH - len(extension) - 1].rstrip(" .")
+    return f"{stem}.{extension}"
+
 
 router = APIRouter(prefix="/api")
 READ_CHUNK_BYTES = 1024 * 1024
@@ -84,8 +112,9 @@ def upload_document(file: UploadFile, request: Request):
     if not file.filename:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "The file needs a name.")
 
-    # Keep only the base name so a crafted filename cannot escape the temp folder.
-    file_name = Path(file.filename).name
+    file_name = sanitize_file_name(file.filename)
+    if not file_name:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The file needs a name.")
     if Path(file_name).suffix.lower() not in SUPPORTED_EXTENSIONS:
         raise HTTPException(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,

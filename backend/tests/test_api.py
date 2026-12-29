@@ -185,3 +185,31 @@ def test_surrounding_whitespace_is_stripped_from_query(client):
     body = client.post("/api/search", json={"query": "  remote days  "}).json()
     assert body["query"] == "remote days"
     assert body["results"]
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        (r"..\..\evil\note.txt", "note.txt"),
+        ("C:/Users/x/report.TXT", "report.txt"),
+        ("  spaced   name .txt", "spaced name.txt"),
+        (".hidden.txt", "hidden.txt"),
+        ("a" * 300 + ".txt", "a" * 116 + ".txt"),
+    ],
+)
+def test_upload_filename_is_sanitized(client, raw, expected):
+    response = upload(client, raw, b"safe content here")
+    assert response.status_code == 200, raw
+    assert response.json()["file_name"] == expected
+
+
+def test_upload_with_only_path_separators_is_rejected(client):
+    assert upload(client, "../../", b"data").status_code in (400, 415)
+
+
+def test_sanitize_file_name_strips_bidi_overrides():
+    from app.api import sanitize_file_name
+
+    # U+202E can visually disguise a name's real extension in file listings.
+    assert sanitize_file_name("report\u202etxt.pdf") == "reporttxt.pdf"
+    assert sanitize_file_name("\\server\\share\\a.md") == "a.md"
