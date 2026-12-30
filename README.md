@@ -1,5 +1,7 @@
 # Retrieva
 
+[![CI](https://github.com/aniruthramidi/Retrieva/actions/workflows/ci.yml/badge.svg)](https://github.com/aniruthramidi/Retrieva/actions/workflows/ci.yml)
+
 A local-first RAG (retrieval-augmented generation) app. Upload documents,
 search them by meaning and by keywords, and get answers that cite the exact
 passages they came from — or an honest "not in your documents" when the
