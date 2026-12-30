@@ -73,7 +73,17 @@ def test_rrf_ignores_repeated_chunks_within_a_list():
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"limit": 0}, {"limit": 1, "k": 0}, {"limit": 1, "dense_weight": 0}],
+    [
+        {"limit": 0},
+        {"limit": 1, "k": 0},
+        {"limit": 1, "dense_weight": 0},
+        # Non-integer limit/k: floats crashed slicing, bools meant 1.
+        {"limit": 1.5},
+        {"limit": True},
+        {"limit": 1, "k": 1.5},
+        {"limit": 1, "k": True},
+        {"limit": "5"},
+    ],
 )
 def test_rrf_rejects_invalid_parameters(kwargs):
     with pytest.raises(ValueError):
@@ -173,7 +183,14 @@ def test_failed_reindex_keeps_the_previously_indexed_copy(tmp_path, store, embed
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"mode": "fuzzy"}, {"limit": 0}, {"limit": 101}, {"limit": True}],
+    [
+        {"mode": "fuzzy"},
+        {"limit": 0},
+        {"limit": 101},
+        {"limit": True},
+        {"limit": 2.5},
+        {"limit": "5"},
+    ],
 )
 def test_retriever_rejects_invalid_mode_and_limit(corpus, kwargs):
     retriever, _ = corpus

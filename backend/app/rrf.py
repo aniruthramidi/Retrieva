@@ -39,8 +39,17 @@ def reciprocal_rank_fusion(
     Ties are broken by the best rank in either list, then by chunk ID, so the
     order is deterministic.
     """
-    if limit <= 0 or k <= 0:
-        raise ValueError("limit and k must be greater than zero.")
+    # bool is an int subclass and floats slice badly: limit=1.5 used to
+    # crash with TypeError and limit=True silently meant 1.
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or isinstance(k, bool)
+        or not isinstance(k, int)
+        or limit <= 0
+        or k <= 0
+    ):
+        raise ValueError("limit and k must be positive integers.")
     for weight in (dense_weight, sparse_weight):
         if not isfinite(weight) or weight <= 0:
             raise ValueError("weights must be finite and greater than zero.")
