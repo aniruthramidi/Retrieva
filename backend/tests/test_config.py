@@ -55,3 +55,36 @@ def test_cors_origins_parsed():
     assert make(cors_origins="").cors_origin_list == []
     s = make(cors_origins=" https://a.vercel.app/, https://b.example.com ")
     assert s.cors_origin_list == ["https://a.vercel.app", "https://b.example.com"]
+
+
+def test_cors_origins_are_normalized_and_deduplicated():
+    s = make(
+        cors_origins=(
+            "HTTPS://A.Vercel.App/, https://a.vercel.app, "
+            "http://localhost:5173, http://[::1]:5173"
+        )
+    )
+    assert s.cors_origin_list == [
+        "https://a.vercel.app",
+        "http://localhost:5173",
+        "http://[::1]:5173",
+    ]
+    assert make(cors_origins="*").cors_origin_list == ["*"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "retrieva.vercel.app",  # missing scheme: would never match an Origin
+        "https://a.example.com/app",  # origins have no path
+        "ftp://a.example.com",
+        "https://",
+        "https://a.example.com?x=1",
+        "https://user@a.example.com",
+        "https://a.example.com:notaport",
+        "https://a.example.com, notaurl",
+    ],
+)
+def test_invalid_cors_origins_fail_fast(value):
+    with pytest.raises(ValidationError, match="CORS_ORIGINS"):
+        make(cors_origins=value)

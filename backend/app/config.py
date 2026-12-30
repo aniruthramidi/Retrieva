@@ -2,9 +2,47 @@
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _normalize_origin(origin: str) -> str:
+    """Return one CORS origin in canonical scheme://host[:port] form.
+
+    Browsers send origins in exactly that form, so anything else (a bare
+    host like "retrieva.vercel.app", or a URL with a path) would silently
+    never match and the deployed frontend would just fail to call the API.
+    Reject it at startup instead. "*" is allowed as an explicit wildcard.
+    """
+    if origin == "*":
+        return origin
+    parsed = urlparse(origin)
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+        or any(char.isspace() for char in origin)
+    ):
+        raise ValueError(
+            "CORS_ORIGINS entries must be origins like "
+            f"https://retrieva.vercel.app (got {origin!r})"
+        )
+    host = parsed.hostname
+    if ":" in host:  # IPv6 literal needs its brackets back
+        host = f"[{host}]"
+    try:
+        port = f":{parsed.port}" if parsed.port else ""
+    except ValueError:
+        raise ValueError(
+            f"CORS_ORIGINS entry has an invalid port: {origin!r}"
+        ) from None
+    return f"{parsed.scheme}://{host}{port}"
 
 
 class Settings(BaseSettings):
@@ -28,7 +66,8 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+        # Already normalized and de-duplicated by the validator below.
+        return [origin for origin in self.cors_origins.split(",") if origin]
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -63,6 +102,19 @@ class Settings(BaseSettings):
         if value and not value.startswith(("http://", "https://")):
             raise ValueError("QDRANT_URL must start with http:// or https://")
         return value.rstrip("/")
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _origins_are_valid(cls, value: str) -> str:
+        origins: list[str] = []
+        for entry in value.split(","):
+            entry = entry.strip()
+            if not entry:
+                continue
+            normalized = _normalize_origin(entry)
+            if normalized not in origins:
+                origins.append(normalized)
+        return ",".join(origins)
 
 
 @lru_cache
