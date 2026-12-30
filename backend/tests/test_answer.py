@@ -221,6 +221,13 @@ def test_empty_model_reply_is_an_error(monkeypatch):
         ("A [source 3, source 1, 2].", "A [Source 3] [Source 1] [Source 2]."),
         ("A [Source 1] and [Source 2].", "A [Source 1] and [Source 2]."),
         ("Keep [this] and [Source 1].", "Keep [this] and [Source 1]."),
+        # Loose single citations: case, spacing and leading zeros.
+        ("A [source 1].", "A [Source 1]."),
+        ("A [SOURCE 2].", "A [Source 2]."),
+        ("A [ Source  1 ].", "A [Source 1]."),
+        ("A [Source 01].", "A [Source 1]."),
+        # Source 0 does not exist; normalization must not invent it.
+        ("A [Source 0].", "A [Source 0]."),
     ],
 )
 def test_grouped_citations_are_split_into_single_markers(written, expected):
@@ -233,6 +240,14 @@ def test_grouped_citations_pass_validation_after_normalizing(retriever):
     assert answer.cited == [1, 1]
     assert "[Source 1] [Source 1]" in answer.answer
     assert len(llm.calls) == 1
+
+
+def test_loosely_written_citation_passes_validation(retriever):
+    llm = FakeLLM("Remote work is allowed [source 1].")
+    answer = answer_question("remote", retriever=retriever, generate=llm)
+    assert answer.cited == [1]
+    assert "[Source 1]" in answer.answer
+    assert len(llm.calls) == 1  # accepted first try, no retry needed
 
 
 def test_grouped_citation_of_unknown_source_is_still_rejected(retriever):

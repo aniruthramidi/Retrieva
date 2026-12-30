@@ -40,16 +40,26 @@ GROUPED_MARKER = re.compile(
     r"\[\s*sources?\s*(\d+(?:\s*(?:,|and|&)\s*(?:sources?\s*)?\d+)+)\s*\]",
     re.IGNORECASE,
 )
+# A single citation written loosely, such as [source 1], [ Source  1 ] or
+# [Source 01]. Models produce these variants even when told the exact form.
+SINGLE_MARKER = re.compile(r"\[\s*sources?\s+(\d+)\s*\]", re.IGNORECASE)
 
 
 def normalize_citations(text: str) -> str:
-    """Split grouped citations into one marker per source: [Source 1] [Source 2]."""
+    """Rewrite citations to the canonical [Source N] form, one per source.
+
+    Grouped citations are split ([Source 1, 2] -> [Source 1] [Source 2]) and
+    single citations are canonicalized for case, spacing and leading zeros,
+    so validation afterwards can stay strict. [Source 0] is left as-is and
+    still fails validation, since sources are numbered from 1.
+    """
 
     def split(match: re.Match) -> str:
         numbers = re.findall(r"\d+", match.group(1))
-        return " ".join(f"[Source {number}]" for number in numbers)
+        return " ".join(f"[Source {int(number)}]" for number in numbers)
 
-    return GROUPED_MARKER.sub(split, text)
+    text = GROUPED_MARKER.sub(split, text)
+    return SINGLE_MARKER.sub(lambda match: f"[Source {int(match.group(1))}]", text)
 
 
 @dataclass(frozen=True)
