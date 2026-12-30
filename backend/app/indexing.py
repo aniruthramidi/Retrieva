@@ -28,13 +28,18 @@ def index_file(
     chunks = document.chunks()
     texts = [chunk.text for chunk in chunks]
 
+    # Embed before touching the store: if embedding fails, the copy already
+    # indexed under this document ID must survive the failed re-upload.
+    dense_vectors = embedder.embed_documents(texts)
+    sparse_vectors = [sparse.encode(text) for text in texts]
+
     # Replace any earlier copy so re-uploading never leaves stale chunks behind.
     store.delete_document(document.document_id)
     store.add_chunks(
         file_name or document.file_name,
         chunks,
-        embedder.embed_documents(texts),
-        [sparse.encode(text) for text in texts],
+        dense_vectors,
+        sparse_vectors,
     )
     return IndexedDocument(
         document.document_id, file_name or document.file_name, len(chunks)

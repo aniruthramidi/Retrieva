@@ -150,6 +150,27 @@ def test_reindexing_the_same_file_does_not_duplicate_chunks(tmp_path, store, emb
     assert [d.chunk_count for d in store.list_documents()] == [first.chunk_count]
 
 
+def test_failed_reindex_keeps_the_previously_indexed_copy(tmp_path, store, embedder):
+    path = tmp_path / "a.txt"
+    path.write_text("remote work policy details", encoding="utf-8")
+    first = index_file(path, store=store, embedder=embedder)
+
+    class BrokenEmbedder:
+        def embed_documents(self, texts):
+            raise RuntimeError("embedding model unavailable")
+
+    with pytest.raises(RuntimeError, match="embedding model unavailable"):
+        index_file(path, store=store, embedder=BrokenEmbedder())
+
+    # The earlier copy is still stored and searchable after the failure.
+    documents = store.list_documents()
+    assert [(d.document_id, d.chunk_count) for d in documents] == [
+        (first.document_id, first.chunk_count)
+    ]
+    results = Retriever(store, embedder).search("remote work", mode="sparse")
+    assert results and results[0].hit.document_id == first.document_id
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [{"mode": "fuzzy"}, {"limit": 0}, {"limit": 101}, {"limit": True}],
