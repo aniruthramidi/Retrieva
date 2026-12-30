@@ -31,8 +31,18 @@ class Chunk:
 
 
 def normalize_text(text: str) -> str:
-    """Normalize line endings and whitespace while keeping paragraph breaks."""
-    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")
+    """Normalize line endings and whitespace while keeping paragraph breaks.
+
+    Byte-order marks are dropped: a UTF-8 BOM at the start of a .txt/.md
+    file (common from Windows editors) would otherwise stick to the first
+    word, changing the document ID and showing up in chunk text.
+    """
+    text = (
+        text.replace("\ufeff", "")
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\x00", "")
+    )
     lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n")]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
@@ -56,10 +66,21 @@ def chunk_section(
     chunk_overlap: int = CHUNK_OVERLAP,
 ) -> list[Chunk]:
     """Split one section into overlapping word windows."""
+    # bool is an int subclass and floats slice badly, so require real ints
+    # (chunk_size=True used to mean 1-word chunks; 2.5 crashed slicing).
+    for name, value in (
+        ("chunk_size", chunk_size),
+        ("chunk_overlap", chunk_overlap),
+        ("starting_chunk_index", starting_chunk_index),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"{name} must be an integer.")
     if chunk_size <= 0:
         raise ValueError("chunk_size must be greater than zero.")
     if not 0 <= chunk_overlap < chunk_size:
         raise ValueError("chunk_overlap must be >= 0 and smaller than chunk_size.")
+    if starting_chunk_index < 0:
+        raise ValueError("starting_chunk_index must not be negative.")
 
     words = section.text.split()
     chunks: list[Chunk] = []

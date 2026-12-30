@@ -18,6 +18,19 @@ def test_normalize_text_cleans_whitespace_and_keeps_paragraphs():
     assert normalize_text(raw) == "a b c\n\nnext line"
 
 
+def test_normalize_text_drops_byte_order_marks():
+    assert normalize_text("\ufeffRemote work policy") == "Remote work policy"
+
+
+def test_bom_and_plain_text_files_get_the_same_document_id(tmp_path):
+    plain = tmp_path / "plain.txt"
+    plain.write_text("Remote work policy", encoding="utf-8")
+    with_bom = tmp_path / "bom.txt"
+    with_bom.write_bytes(b"\xef\xbb\xbfRemote work policy")
+    assert load_document(with_bom).document_id == load_document(plain).document_id
+    assert load_document(with_bom).sections[0].text == "Remote work policy"
+
+
 def test_chunking_uses_overlapping_windows():
     section = Section(index=0, text=" ".join(f"w{i}" for i in range(25)))
     chunks = chunk_section(
@@ -37,7 +50,9 @@ def test_chunk_ids_are_deterministic_and_metadata_is_kept():
     assert first[0].page_number == 3 and first[0].heading == "Intro"
 
 
-@pytest.mark.parametrize("size,overlap", [(0, 0), (5, 5), (5, -1)])
+@pytest.mark.parametrize(
+    "size,overlap", [(0, 0), (5, 5), (5, -1), (True, 0), (2.5, 0), (5, 1.5)]
+)
 def test_chunking_rejects_bad_parameters(size, overlap):
     with pytest.raises(ValueError):
         chunk_section(
@@ -45,6 +60,15 @@ def test_chunking_rejects_bad_parameters(size, overlap):
             document_id="d" * 64,
             chunk_size=size,
             chunk_overlap=overlap,
+        )
+
+
+def test_chunking_rejects_negative_starting_index():
+    with pytest.raises(ValueError, match="starting_chunk_index"):
+        chunk_section(
+            Section(index=0, text="a b c"),
+            document_id="d" * 64,
+            starting_chunk_index=-1,
         )
 
 
