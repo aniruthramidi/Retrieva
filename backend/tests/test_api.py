@@ -228,3 +228,12 @@ def test_ready_checks_the_vector_store(client, services, monkeypatch):
     assert response.status_code == 503
     # Liveness stays up even when a dependency is down.
     assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_sanitize_file_name_caps_overlong_extension():
+    from app.api import MAX_FILE_NAME_LENGTH, sanitize_file_name
+
+    name = sanitize_file_name("a." + "x" * 200)
+    assert len(name) <= MAX_FILE_NAME_LENGTH
+    assert not name.startswith(".")
+    assert sanitize_file_name("report.p df") == "report.pdf"

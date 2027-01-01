@@ -50,10 +50,13 @@ def sanitize_file_name(raw_name: str) -> str:
     stem, dot, extension = name.rpartition(".")
     if not dot:  # no extension; the type check below will reject it
         return name[:MAX_FILE_NAME_LENGTH]
-    extension = extension.lower()
+    # Spaces inside an extension ("report.p df") are never a real type, and
+    # an over-long extension used to make the stem slice negative, yielding
+    # a name that was only ".xxxx..." and longer than the cap.
+    extension = re.sub(r"\s+", "", extension.lower())[:16]
     stem = re.sub(r"\s+", " ", stem).strip(" .") or "document"
     stem = stem[: MAX_FILE_NAME_LENGTH - len(extension) - 1].rstrip(" .")
-    return f"{stem}.{extension}"
+    return f"{stem or 'document'}.{extension}"
 
 
 router = APIRouter(prefix="/api")
