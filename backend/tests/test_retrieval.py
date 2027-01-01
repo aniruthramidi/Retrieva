@@ -217,3 +217,11 @@ def test_keyword_search_finds_non_english_document(tmp_path, store, embedder):
     index_file(path, store=store, embedder=embedder)
     results = Retriever(store, embedder).search("छुट्टी", mode="sparse")
     assert results and "छुट्टी" in results[0].hit.text
+
+
+def test_single_branch_search_deduplicates_repeated_chunks():
+    from app.search import _single_branch
+
+    results = _single_branch([hit("a", 0.9), hit("a", 0.8), hit("b", 0.7)], "dense")
+    assert [r.hit.chunk_id for r in results] == ["a", "b"]
+    assert [r.dense_rank for r in results] == [1, 2]

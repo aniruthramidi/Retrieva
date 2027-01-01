@@ -13,14 +13,23 @@ CANDIDATES = 20  # how many hits each branch contributes to the fusion
 
 def _single_branch(hits: list[Hit], branch: str) -> list[Result]:
     """Wrap one branch's hits as results, keeping its raw score and rank."""
-    return [
-        Result(
-            hit=hit,
-            score=hit.score,
-            **{f"{branch}_rank": rank, f"{branch}_score": hit.score},
+    seen: set[str] = set()
+    results: list[Result] = []
+    for hit in hits:
+        # A store returning the same chunk twice would show it twice in
+        # dense/sparse mode (hybrid fusion already de-duplicates).
+        if hit.chunk_id in seen:
+            continue
+        seen.add(hit.chunk_id)
+        rank = len(results) + 1
+        results.append(
+            Result(
+                hit=hit,
+                score=hit.score,
+                **{f"{branch}_rank": rank, f"{branch}_score": hit.score},
+            )
         )
-        for rank, hit in enumerate(hits, start=1)
-    ]
+    return results
 
 
 class Retriever:
