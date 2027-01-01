@@ -254,3 +254,10 @@ def test_grouped_citation_of_unknown_source_is_still_rejected(retriever):
     llm = FakeLLM("Claim [Source 1, Source 7].")
     with pytest.raises(GenerationError, match="invalid citations"):
         answer_question("remote", retriever=retriever, generate=llm)
+
+
+def test_build_context_keeps_truncated_first_source_when_oversized():
+    sources, context, truncated = build_context([result(1, "x " * 20000)])
+    assert len(sources) == 1
+    assert "[Source 1]" in context and "[truncated]" in context
+    assert truncated is True

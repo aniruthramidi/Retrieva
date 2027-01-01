@@ -133,6 +133,7 @@ def build_context(results: list[Result]) -> tuple[list[Source], str, bool]:
     """Number the top results and join them, within the context size budget."""
     sources: list[Source] = []
     blocks: list[str] = []
+    shortened = False
     for result in results:
         if len(sources) >= MAX_SOURCES:
             break
@@ -149,10 +150,15 @@ def build_context(results: list[Result]) -> tuple[list[Source], str, bool]:
             ]
         )
         if len("\n\n".join([*blocks, block])) > MAX_CONTEXT_CHARACTERS:
-            break
+            if blocks:
+                break
+            # A single oversized chunk must not yield zero sources (which
+            # reads as "no evidence"); keep a truncated copy of it instead.
+            block = block[:MAX_CONTEXT_CHARACTERS].rstrip() + "\n[truncated]"
+            shortened = True
         sources.append(Source(number, result))
         blocks.append(block)
-    return sources, "\n\n".join(blocks), len(sources) < len(results)
+    return sources, "\n\n".join(blocks), shortened or len(sources) < len(results)
 
 
 def find_citations(text: str, available: list[int]) -> list[int]:
