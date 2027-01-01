@@ -99,8 +99,19 @@ class Settings(BaseSettings):
     @field_validator("qdrant_url")
     @classmethod
     def _url_is_http(cls, value: str) -> str:
-        if value and not value.startswith(("http://", "https://")):
-            raise ValueError("QDRANT_URL must start with http:// or https://")
+        if not value:
+            return value
+        parsed = urlparse(value)
+        # "http://" alone, or a URL with spaces, passed the old prefix check
+        # and only failed later inside the Qdrant client with a vague error.
+        if (
+            parsed.scheme not in ("http", "https")
+            or not parsed.hostname
+            or any(char.isspace() for char in value)
+        ):
+            raise ValueError(
+                "QDRANT_URL must be a full URL like http://localhost:6333"
+            )
         return value.rstrip("/")
 
     @field_validator("cors_origins")

@@ -42,6 +42,8 @@ def test_max_upload_mb_is_bounded(value):
     [
         {"qdrant_url": "localhost:6333"},
         {"qdrant_url": "ftp://example.com"},
+        {"qdrant_url": "http://"},
+        {"qdrant_url": "http://local host:6333"},
         {"qdrant_path": "   "},
         {"llm_model": "two words"},
     ],
