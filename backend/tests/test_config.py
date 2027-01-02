@@ -74,6 +74,24 @@ def test_cors_origins_are_normalized_and_deduplicated():
     assert make(cors_origins="*").cors_origin_list == ["*"]
 
 
+def test_cors_default_ports_are_dropped_to_match_browser_origins():
+    # Browsers send "Origin: https://a.example.com" even when the page URL
+    # spells out :443, so a kept default port would never match.
+    s = make(
+        cors_origins=(
+            "https://a.example.com:443, https://a.example.com, "
+            "http://b.example.com:80, https://c.example.com:8443, "
+            "http://d.example.com:443"
+        )
+    )
+    assert s.cors_origin_list == [
+        "https://a.example.com",
+        "http://b.example.com",
+        "https://c.example.com:8443",  # non-default ports are kept
+        "http://d.example.com:443",  # 443 is not http's default
+    ]
+
+
 @pytest.mark.parametrize(
     "value",
     [

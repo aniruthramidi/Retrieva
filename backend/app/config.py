@@ -37,11 +37,17 @@ def _normalize_origin(origin: str) -> str:
     if ":" in host:  # IPv6 literal needs its brackets back
         host = f"[{host}]"
     try:
-        port = f":{parsed.port}" if parsed.port else ""
+        parsed_port = parsed.port
     except ValueError:
         raise ValueError(
             f"CORS_ORIGINS entry has an invalid port: {origin!r}"
         ) from None
+    # Browsers omit a scheme's default port from the Origin header, so
+    # keeping ":443" on an https origin (or ":80" on http) would silently
+    # never match, exactly like the malformed origins rejected above.
+    if parsed_port == {"http": 80, "https": 443}[parsed.scheme]:
+        parsed_port = None
+    port = f":{parsed_port}" if parsed_port else ""
     return f"{parsed.scheme}://{host}{port}"
 
 
