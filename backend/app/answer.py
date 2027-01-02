@@ -36,30 +36,89 @@ contains.
 SOURCE_MARKER = re.compile(r"\[Source ([1-9][0-9]*)\]")
 BRACKETED = re.compile(r"\[([^\]]*)\]")
 # A bracket that lists several sources, such as [Source 1, 2] or [Source 1, Source 2].
+# Entries may themselves be ranges, as in [Sources 1-2, 4].
 GROUPED_MARKER = re.compile(
-    r"\[\s*sources?\s*(\d+(?:\s*(?:,|and|&)\s*(?:sources?\s*)?\d+)+)\s*\]",
+    r"\[\s*sources?\s*(\d+(?:\s*[-–—]\s*\d+)?"
+    r"(?:\s*(?:,|;|and|&)\s*(?:sources?\s*)?\d+(?:\s*[-–—]\s*\d+)?)+)\s*\]",
     re.IGNORECASE,
+)
+# A range of sources, such as [Source 1-2] or [Sources 1–3]. Models write
+# these even when told to cite one source per marker.
+RANGE_MARKER = re.compile(
+    r"\[\s*sources?\s*(\d+)\s*[-–—]\s*(\d+)\s*\]", re.IGNORECASE
 )
 # A single citation written loosely, such as [source 1], [ Source  1 ] or
 # [Source 01]. Models produce these variants even when told the exact form.
 SINGLE_MARKER = re.compile(r"\[\s*sources?\s+(\d+)\s*\]", re.IGNORECASE)
 
 
+def _source_number(digits: str) -> int | None:
+    """Parse a cited number, or None if it is absurdly large.
+
+    ``int()`` itself raises on thousands of digits, and no real source
+    number needs more than a few; such markers are left for validation
+    to reject instead of crashing normalization.
+    """
+    stripped = digits.lstrip("0") or "0"
+    return int(stripped) if len(stripped) <= 6 else None
+
+
+def _expand_range(start: int | None, end: int | None) -> list[int] | None:
+    """Expand ``start-end``, or None for a reversed/oversized range.
+
+    At most MAX_SOURCES sources are ever provided, so a wider range can
+    only be a hallucination; expanding [Source 1-99999] would also blow
+    up the answer text. Invalid ranges are left for validation to reject.
+    """
+    if start is None or end is None or not 1 <= start <= end:
+        return None
+    if end - start + 1 > MAX_SOURCES:
+        return None
+    return list(range(start, end + 1))
+
+
 def normalize_citations(text: str) -> str:
     """Rewrite citations to the canonical [Source N] form, one per source.
 
-    Grouped citations are split ([Source 1, 2] -> [Source 1] [Source 2]) and
-    single citations are canonicalized for case, spacing and leading zeros,
-    so validation afterwards can stay strict. [Source 0] is left as-is and
+    Grouped citations are split ([Source 1, 2] -> [Source 1] [Source 2]),
+    ranges are expanded ([Source 1-2] -> [Source 1] [Source 2]) and single
+    citations are canonicalized for case, spacing and leading zeros, so
+    validation afterwards can stay strict. [Source 0] is left as-is and
     still fails validation, since sources are numbered from 1.
     """
 
-    def split(match: re.Match) -> str:
-        numbers = re.findall(r"\d+", match.group(1))
-        return " ".join(f"[Source {int(number)}]" for number in numbers)
+    def expand(match: re.Match) -> str:
+        numbers = _expand_range(
+            _source_number(match.group(1)), _source_number(match.group(2))
+        )
+        if numbers is None:
+            return match.group(0)
+        return " ".join(f"[Source {number}]" for number in numbers)
 
+    def split(match: re.Match) -> str:
+        numbers: list[int] = []
+        for entry in re.finditer(r"(\d+)(?:\s*[-–—]\s*(\d+))?", match.group(1)):
+            if entry.group(2) is None:
+                number = _source_number(entry.group(1))
+                if number is None:
+                    return match.group(0)
+                numbers.append(number)
+            else:
+                expanded = _expand_range(
+                    _source_number(entry.group(1)), _source_number(entry.group(2))
+                )
+                if expanded is None:
+                    return match.group(0)
+                numbers.extend(expanded)
+        return " ".join(f"[Source {number}]" for number in numbers)
+
+    def canonicalize(match: re.Match) -> str:
+        number = _source_number(match.group(1))
+        return match.group(0) if number is None else f"[Source {number}]"
+
+    text = RANGE_MARKER.sub(expand, text)
     text = GROUPED_MARKER.sub(split, text)
-    return SINGLE_MARKER.sub(lambda match: f"[Source {int(match.group(1))}]", text)
+    return SINGLE_MARKER.sub(canonicalize, text)
 
 
 @dataclass(frozen=True)

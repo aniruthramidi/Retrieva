@@ -228,6 +228,17 @@ def test_empty_model_reply_is_an_error(monkeypatch):
         ("A [Source 01].", "A [Source 1]."),
         # Source 0 does not exist; normalization must not invent it.
         ("A [Source 0].", "A [Source 0]."),
+        # Ranges and semicolon groups, as models also write them.
+        ("A [Source 1-2].", "A [Source 1] [Source 2]."),
+        ("A [Sources 1–3].", "A [Source 1] [Source 2] [Source 3]."),
+        ("A [Source 2-2].", "A [Source 2]."),
+        ("A [Source 1; Source 2].", "A [Source 1] [Source 2]."),
+        ("A [Sources 1-2, 4].", "A [Source 1] [Source 2] [Source 4]."),
+        # Reversed, zero-based and absurdly wide ranges stay unexpanded
+        # so validation rejects them instead of inventing sources.
+        ("A [Source 3-1].", "A [Source 3-1]."),
+        ("A [Source 0-2].", "A [Source 0-2]."),
+        ("A [Source 1-99999].", "A [Source 1-99999]."),
     ],
 )
 def test_grouped_citations_are_split_into_single_markers(written, expected):
@@ -248,6 +259,27 @@ def test_loosely_written_citation_passes_validation(retriever):
     assert answer.cited == [1]
     assert "[Source 1]" in answer.answer
     assert len(llm.calls) == 1  # accepted first try, no retry needed
+
+
+def test_absurdly_long_citation_number_does_not_crash_normalizing():
+    # int() raises ValueError beyond ~4300 digits; normalization runs
+    # outside the citation-validation try block, so it must not raise.
+    written = "A [Source " + "9" * 5000 + "]."
+    assert normalize_citations(written) == written
+
+
+def test_range_citation_passes_validation_after_normalizing(retriever):
+    llm = FakeLLM("Remote work is allowed [Source 1-1].")
+    answer = answer_question("remote", retriever=retriever, generate=llm)
+    assert answer.cited == [1]
+    assert "[Source 1]" in answer.answer
+    assert len(llm.calls) == 1  # accepted first try, no retry needed
+
+
+def test_range_citation_of_unknown_source_is_still_rejected(retriever):
+    llm = FakeLLM("Claim [Source 1-7].")
+    with pytest.raises(GenerationError, match="invalid citations"):
+        answer_question("remote", retriever=retriever, generate=llm)
 
 
 def test_grouped_citation_of_unknown_source_is_still_rejected(retriever):
