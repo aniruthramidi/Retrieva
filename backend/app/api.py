@@ -31,6 +31,17 @@ from app.schemas import (
 )
 
 MAX_FILE_NAME_LENGTH = 120
+# Filesystems cap a name at 255 *bytes*, so a character cap alone is not
+# enough: 120 CJK/emoji characters encode to well over 255 UTF-8 bytes.
+MAX_FILE_NAME_BYTES = 255
+
+
+def _truncate_to_bytes(text: str, max_bytes: int) -> str:
+    """Cut ``text`` to at most ``max_bytes`` UTF-8 bytes, whole characters only."""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    return encoded[:max_bytes].decode("utf-8", errors="ignore")
 
 
 def sanitize_file_name(raw_name: str) -> str:
@@ -49,13 +60,18 @@ def sanitize_file_name(raw_name: str) -> str:
     ).strip(" .")
     stem, dot, extension = name.rpartition(".")
     if not dot:  # no extension; the type check below will reject it
-        return name[:MAX_FILE_NAME_LENGTH]
+        return _truncate_to_bytes(name[:MAX_FILE_NAME_LENGTH], MAX_FILE_NAME_BYTES)
     # Spaces inside an extension ("report.p df") are never a real type, and
     # an over-long extension used to make the stem slice negative, yielding
     # a name that was only ".xxxx..." and longer than the cap.
     extension = re.sub(r"\s+", "", extension.lower())[:16]
     stem = re.sub(r"\s+", " ", stem).strip(" .") or "document"
-    stem = stem[: MAX_FILE_NAME_LENGTH - len(extension) - 1].rstrip(" .")
+    stem = stem[: MAX_FILE_NAME_LENGTH - len(extension) - 1]
+    # The character cap above still allows >255 UTF-8 bytes for multibyte
+    # stems, which made the temp-file write fail with ENAMETOOLONG.
+    stem = _truncate_to_bytes(
+        stem, MAX_FILE_NAME_BYTES - len(extension.encode("utf-8")) - 1
+    ).rstrip(" .")
     return f"{stem or 'document'}.{extension}"
 
 

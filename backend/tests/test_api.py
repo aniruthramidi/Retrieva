@@ -237,3 +237,19 @@ def test_sanitize_file_name_caps_overlong_extension():
     assert len(name) <= MAX_FILE_NAME_LENGTH
     assert not name.startswith(".")
     assert sanitize_file_name("report.p df") == "report.pdf"
+
+
+def test_sanitize_file_name_caps_multibyte_names_by_bytes(client):
+    from app.api import MAX_FILE_NAME_BYTES, sanitize_file_name
+
+    # 120 characters can still exceed the 255-byte filesystem limit when
+    # the stem is multibyte; writing the temp file used to fail with
+    # ENAMETOOLONG (an unhandled 500) for such uploads.
+    for raw in ("報" * 200 + ".txt", "📄" * 200 + ".md", "報" * 200):
+        name = sanitize_file_name(raw)
+        assert len(name.encode("utf-8")) <= MAX_FILE_NAME_BYTES, raw
+    assert sanitize_file_name("報" * 200 + ".txt").endswith(".txt")
+
+    response = upload(client, "報" * 200 + ".txt", b"safe content here")
+    assert response.status_code == 200
+    assert len(response.json()["file_name"].encode("utf-8")) <= MAX_FILE_NAME_BYTES
